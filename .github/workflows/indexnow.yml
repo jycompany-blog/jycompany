@@ -1,0 +1,85 @@
+name: IndexNow submit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "posts/**"
+      - "sitemap.xml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: indexnow
+  cancel-in-progress: false
+
+env:
+  INDEXNOW_KEY: "787b63d266747d91197b087deaf1a6dc"
+  SITE_BASE: "https://jycompany-blog.github.io/jycompany"
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Collect changed post URLs
+        id: changed
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            FILES=$(git ls-tree -r --name-only "$AFTER")
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            FILES=$(git ls-tree -r --name-only "$AFTER")
+          else
+            FILES=$(git diff --name-only "$BEFORE" "$AFTER")
+          fi
+          URLS=""
+          while IFS= read -r f; do
+            case "$f" in
+              posts/*.html) URLS="$URLS $SITE_BASE/$f" ;;
+              index.html) URLS="$URLS $SITE_BASE/index.html" ;;
+            esac
+          done <<< "$FILES"
+          URLS=$(printf '%s\n' $URLS | awk 'NF && !seen[$0]++' | tr '\n' ' ')
+          URLS=${URLS% }
+          echo "urls=$URLS" >> "$GITHUB_OUTPUT"
+          echo "Changed URLs: ${URLS:-<none>}"
+
+      - name: Wait for GitHub Pages to serve the IndexNow key file
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY_URL="$SITE_BASE/${INDEXNOW_KEY}.txt"
+          for i in $(seq 1 30); do
+            BODY=$(curl -fsSL --max-time 10 "$KEY_URL" 2>/dev/null || true)
+            if [ "$BODY" = "$INDEXNOW_KEY" ]; then
+              echo "Key file is live: $KEY_URL"
+              exit 0
+            fi
+            echo "Waiting for GitHub Pages deploy... ($i/30)"
+            sleep 10
+          done
+          echo "Key file not reachable after 5 minutes: $KEY_URL" >&2
+          exit 1
+
+      - name: Submit changed URLs to IndexNow (Naver, fallback Bing)
+        if: steps.changed.outputs.urls != ''
+        uses: jakob-bagterp/index-now-submit-sitemap-urls-action@v2
+        with:
+          host: jycompany-blog.github.io
+          api_key: ${{ env.INDEXNOW_KEY }}
+          api_key_location: ${{ env.SITE_BASE }}/${{ env.INDEXNOW_KEY }}.txt
+          endpoint: naver, bing
+          urls: ${{ steps.changed.outputs.urls }}
+          retries: 3
