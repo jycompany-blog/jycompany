@@ -1264,6 +1264,15 @@ button:focus-visible {
   align-items: flex-end;
 }
 
+.post-nav-card:only-child {
+  grid-column: 1 / -1;
+}
+
+.post-nav-card:only-child.post-nav-next {
+  text-align: right;
+  align-items: flex-end;
+}
+
 .post-nav-dir {
   font-size: 12.5px;
   font-weight: 600;
@@ -1457,6 +1466,11 @@ button:focus-visible {
   }
 
   .post-nav-next {
+    text-align: left;
+    align-items: flex-start;
+  }
+
+  .post-nav-card:only-child.post-nav-next {
     text-align: left;
     align-items: flex-start;
   }
