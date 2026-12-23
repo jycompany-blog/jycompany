@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://jycompany-blog.github.io/sitemap.xml
+Sitemap: https://jycompany-blog.github.io/jycompany/sitemap.xml
